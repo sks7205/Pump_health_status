@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARS-2/3 Pump Tracker - View</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1>ARS-2 / ARS-3 Pump Tracker</h1>
+  <span class="mode-tag">View only</span>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="health">Pump Health</button>
+  <button class="tab-btn" data-tab="running">Running Status</button>
+  <button class="tab-btn" data-tab="history">History Lookup</button>
+  <button class="tab-btn" data-tab="log">Change Log</button>
+</nav>
+
+<main>
+  <div id="tab-health" class="tab-panel active">
+    <p class="hint">Green = healthy &amp; currently running. Red = faulty, on standby. Dark red = faulty AND currently running - urgent.</p>
+    <div id="pumpHealthContainer"><p class="hint">Loading…</p></div>
+  </div>
+
+  <div id="tab-running" class="tab-panel">
+    <div id="runningStatusContainer"><p class="hint">Loading…</p></div>
+  </div>
+
+  <div id="tab-history" class="tab-panel">
+    <label for="historyDate">Check status as of</label>
+    <input type="date" id="historyDate">
+    <div id="historyContainer"></div>
+  </div>
+
+  <div id="tab-log" class="tab-panel">
+    <div id="changeLogContainer"><p class="hint">Loading…</p></div>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+    });
+  });
+
+  document.getElementById("historyDate").addEventListener("change", (e) => {
+    renderHistoryLookup(document.getElementById("historyContainer"), e.target.value);
+  });
+
+  async function init() {
+    try {
+      await loadData();
+      renderPumpHealth(document.getElementById("pumpHealthContainer"), false);
+      renderRunningStatus(document.getElementById("runningStatusContainer"));
+      renderChangeLog(document.getElementById("changeLogContainer"));
+    } catch (err) {
+      document.getElementById("pumpHealthContainer").innerHTML =
+        `<p class="hint">Could not load data. Check that API_URL in config.js is set correctly.<br>${err.message}</p>`;
+    }
+  }
+  init();
+</script>
+</body>
+</html>

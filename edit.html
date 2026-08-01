@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARS-2/3 Pump Tracker - Edit</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1>ARS-2 / ARS-3 Pump Tracker</h1>
+  <span class="mode-tag">Edit mode</span>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="submit">Weekly Changeover</button>
+  <button class="tab-btn" data-tab="health">Pump Health</button>
+  <button class="tab-btn" data-tab="running">Running Status</button>
+  <button class="tab-btn" data-tab="history">History Lookup</button>
+  <button class="tab-btn" data-tab="log">Change Log</button>
+</nav>
+
+<main>
+  <div id="tab-submit" class="tab-panel active">
+    <label for="weekDate">Date</label>
+    <input type="date" id="weekDate">
+    <label for="changedBy">Changed by (your name)</label>
+    <input type="text" id="changedBy" placeholder="e.g. Omkar">
+    <label for="generalRemarks">General remarks (optional)</label>
+    <input type="text" id="generalRemarks" placeholder="e.g. Routine weekly changeover">
+
+    <p class="hint">For each equipment: tap which pump(s) were found running, and which are now
+    running after your changeover. Pre-filled with last week's values - only change what's different.</p>
+
+    <div id="weeklyFormContainer"><p class="hint">Loading…</p></div>
+
+    <button class="primary" id="submitWeeklyBtn">Save this week's changeover</button>
+  </div>
+
+  <div id="tab-health" class="tab-panel">
+    <p class="hint">Green = healthy &amp; currently running. Red = faulty, on standby. Dark red = faulty AND currently running - urgent. Tap "Update health" to mark a pump faulty or healthy.</p>
+    <div id="pumpHealthContainer"><p class="hint">Loading…</p></div>
+  </div>
+
+  <div id="tab-running" class="tab-panel">
+    <div id="runningStatusContainer"><p class="hint">Loading…</p></div>
+  </div>
+
+  <div id="tab-history" class="tab-panel">
+    <label for="historyDate">Check status as of</label>
+    <input type="date" id="historyDate">
+    <div id="historyContainer"></div>
+  </div>
+
+  <div id="tab-log" class="tab-panel">
+    <div id="changeLogContainer"><p class="hint">Loading…</p></div>
+  </div>
+</main>
+
+<!-- Pump health update modal -->
+<div class="modal-backdrop hidden" id="healthModalBackdrop">
+  <div class="modal">
+    <h4 id="healthModalTitle">Update pump health</h4>
+    <label for="healthPumpSelect">Pump</label>
+    <select id="healthPumpSelect"></select>
+    <label>Status</label>
+    <div class="status-toggle">
+      <button type="button" id="healthYBtn" class="y">Healthy (Y)</button>
+      <button type="button" id="healthNBtn" class="n">Faulty (N)</button>
+    </div>
+    <label for="healthRemarks">Remarks</label>
+    <input type="text" id="healthRemarks" placeholder="e.g. Bearing noise">
+    <label for="healthUpdatedBy">Updated by (your name)</label>
+    <input type="text" id="healthUpdatedBy" placeholder="e.g. Omkar">
+    <button class="primary" id="saveHealthBtn">Save</button>
+    <button class="link-btn" style="margin-top:10px" onclick="closeHealthEditor()">Cancel</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+    });
+  });
+
+  document.getElementById("historyDate").addEventListener("change", (e) => {
+    renderHistoryLookup(document.getElementById("historyContainer"), e.target.value);
+  });
+
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 2500);
+  }
+
+  // ---------------- Weekly changeover form ----------------
+  let weeklySelections = {}; // { equipName: { asFound: Set, changedTo: Set } }
+
+  function renderWeeklyForm() {
+    const running = runningStatusMap();
+    const container = document.getElementById("weeklyFormContainer");
+    container.innerHTML = "";
+    weeklySelections = {};
+
+    BLOCK_ORDER.forEach(block => {
+      const equips = EQUIPMENT_CONFIG.filter(e => e.block === block);
+      if (!equips.length) return;
+      const heading = document.createElement("h3");
+      heading.textContent = block;
+      heading.style.color = "#1F4E78";
+      heading.style.fontSize = ".82rem";
+      heading.style.textTransform = "uppercase";
+      heading.style.letterSpacing = ".07em";
+      heading.style.margin = "14px 2px 6px";
+      container.appendChild(heading);
+
+      equips.forEach(eq => {
+        const prev = running[eq.name] ? running[eq.name].pumps : [];
+        weeklySelections[eq.name] = { asFound: new Set(prev), changedTo: new Set(prev) };
+
+        const block_el = document.createElement("div");
+        block_el.className = "form-equip-block";
+        block_el.innerHTML = `
+          <div class="equip-name">${eq.name}</div>
+          <div class="field-label">As found (before changeover)</div>
+          <div class="toggle-group" data-equip="${eq.name}" data-field="asFound"></div>
+          <div class="field-label">Changed to (running now)</div>
+          <div class="toggle-group" data-equip="${eq.name}" data-field="changedTo"></div>
+        `;
+        container.appendChild(block_el);
+
+        ["asFound", "changedTo"].forEach(field => {
+          const group = block_el.querySelector(`.toggle-group[data-field="${field}"]`);
+          eq.pumps.forEach(code => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "toggle-btn";
+            btn.textContent = code;
+            if (weeklySelections[eq.name][field].has(code)) btn.classList.add("selected");
+            btn.addEventListener("click", () => {
+              const sel = weeklySelections[eq.name][field];
+              if (sel.has(code)) sel.delete(code); else sel.add(code);
+              btn.classList.toggle("selected");
+            });
+            group.appendChild(btn);
+          });
+        });
+      });
+    });
+  }
+
+  document.getElementById("submitWeeklyBtn").addEventListener("click", async () => {
+    const date = document.getElementById("weekDate").value;
+    const changedBy = document.getElementById("changedBy").value.trim();
+    const generalRemarks = document.getElementById("generalRemarks").value.trim();
+
+    if (!date) return alert("Please pick a date.");
+    if (!changedBy) return alert("Please enter your name.");
+
+    const entries = [];
+    Object.keys(weeklySelections).forEach(eq => {
+      const sel = weeklySelections[eq];
+      if (sel.changedTo.size === 0 && sel.asFound.size === 0) return; // skip untouched equipment
+      entries.push({
+        equipment: eq,
+        asFound: [...sel.asFound].join(", "),
+        changedTo: [...sel.changedTo].join(", "),
+      });
+    });
+
+    const btn = document.getElementById("submitWeeklyBtn");
+    btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" }, // text/plain avoids CORS preflight on Apps Script
+        body: JSON.stringify({ action: "submitWeekly", date, changedBy, generalRemarks, entries }),
+      });
+      const result = await res.json();
+      if (!result.ok) throw new Error(result.error || "Save failed");
+      showToast("Weekly changeover saved.");
+      await loadData();
+      renderWeeklyForm();
+      renderPumpHealth(document.getElementById("pumpHealthContainer"), true);
+      renderRunningStatus(document.getElementById("runningStatusContainer"));
+      renderChangeLog(document.getElementById("changeLogContainer"));
+    } catch (err) {
+      alert("Could not save: " + err.message);
+    } finally {
+      btn.disabled = false; btn.textContent = "Save this week's changeover";
+    }
+  });
+
+  // ---------------- Pump health editor modal ----------------
+  let healthEditEquip = null;
+  let healthEditStatus = null;
+
+  function openHealthEditor(equipName) {
+    healthEditEquip = equipName;
+    healthEditStatus = null;
+    const eq = EQUIPMENT_CONFIG.find(e => e.name === equipName);
+    document.getElementById("healthModalTitle").textContent = `Update pump health - ${equipName}`;
+    const select = document.getElementById("healthPumpSelect");
+    select.innerHTML = eq.pumps.map(p => `<option value="${p}">${p}</option>`).join("");
+    document.getElementById("healthRemarks").value = "";
+    document.getElementById("healthYBtn").classList.remove("selected");
+    document.getElementById("healthNBtn").classList.remove("selected");
+    document.getElementById("healthModalBackdrop").classList.remove("hidden");
+  }
+  function closeHealthEditor() {
+    document.getElementById("healthModalBackdrop").classList.add("hidden");
+  }
+  document.getElementById("healthYBtn").addEventListener("click", () => {
+    healthEditStatus = "Y";
+    document.getElementById("healthYBtn").classList.add("selected");
+    document.getElementById("healthNBtn").classList.remove("selected");
+  });
+  document.getElementById("healthNBtn").addEventListener("click", () => {
+    healthEditStatus = "N";
+    document.getElementById("healthNBtn").classList.add("selected");
+    document.getElementById("healthYBtn").classList.remove("selected");
+  });
+  document.getElementById("saveHealthBtn").addEventListener("click", async () => {
+    const pumpCode = document.getElementById("healthPumpSelect").value;
+    const remarks = document.getElementById("healthRemarks").value.trim();
+    const updatedBy = document.getElementById("healthUpdatedBy").value.trim();
+    if (!healthEditStatus) return alert("Choose Healthy or Faulty.");
+    if (!updatedBy) return alert("Please enter your name.");
+
+    const btn = document.getElementById("saveHealthBtn");
+    btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({
+          action: "updateHealth",
+          equipment: healthEditEquip,
+          pumpCode, status: healthEditStatus, remarks, updatedBy,
+        }),
+      });
+      const result = await res.json();
+      if (!result.ok) throw new Error(result.error || "Save failed");
+      showToast("Pump health updated.");
+      closeHealthEditor();
+      await loadData();
+      renderPumpHealth(document.getElementById("pumpHealthContainer"), true);
+      renderChangeLog(document.getElementById("changeLogContainer"));
+    } catch (err) {
+      alert("Could not save: " + err.message);
+    } finally {
+      btn.disabled = false; btn.textContent = "Save";
+    }
+  });
+
+  // ---------------- Init ----------------
+  async function init() {
+    document.getElementById("weekDate").valueAsDate = new Date();
+    try {
+      await loadData();
+      renderWeeklyForm();
+      renderPumpHealth(document.getElementById("pumpHealthContainer"), true);
+      renderRunningStatus(document.getElementById("runningStatusContainer"));
+      renderChangeLog(document.getElementById("changeLogContainer"));
+    } catch (err) {
+      document.getElementById("weeklyFormContainer").innerHTML =
+        `<p class="hint">Could not load data. Check that API_URL in config.js is set correctly.<br>${err.message}</p>`;
+    }
+  }
+  init();
+</script>
+</body>
+</html>
