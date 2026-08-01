@@ -50,7 +50,7 @@ const BLOCK_ORDER = ["ARS-2", "Pump House", "ARS-3", "Cooling System"];
 // >>> SET THIS to your deployed Apps Script Web App URL <<<
 // (Deploy > New deployment > Web app > copy the /exec URL here)
 // ============================================================
-const API_URL = "PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
+const API_URL = "https://script.google.com/macros/s/AKfycbw3zjvsTcKYQnZLlsSrRHTGYyYGjij0OICUZgZVK77wVUn3yA0EosrTkGSZ0IFW_sGGMg/exec";
 
 // How many days a duty pump can run before Running Status flags "Overdue"
 const OVERDUE_DAYS = 7;
